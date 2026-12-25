@@ -135,10 +135,4 @@ disabled (their run-once methods are called directly). Without
 - Rate limiting, request logging middleware, health checks.
 - Contract tests for the outbox payload schema.
 
-## AI tools used
 
-This codebase was generated with Devin (Cognition's AI software engineer),
-including the state machine, API, workers, migrations review, tests and these
-docs. The `ResQ112Rider.*` EF Core scaffold predates it. Everything here is
-intended to be read, explained and changed by hand — it is deliberately small
-and boring on purpose.
