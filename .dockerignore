@@ -1,5 +1,7 @@
-**/bin
-**/obj
-.git
-.vs
-.vscode
+
+**/bin/
+**/obj/
+.vs/
+.vscode/
+.git/
+.env
