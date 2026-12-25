@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
     <ProjectReference Include="..\ResQ112Rider.Domain\ResQ112Rider.Domain.csproj" />
@@ -6,17 +6,27 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Orphaned EF migration scaffold in a stray nested src/ folder; does not compile. -->
+    <Compile Remove="src\**\*.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Folder Include="BackgroundServices\" />
     <Folder Include="Messaging\" />
     <Folder Include="Security\" />
-    <Folder Include="Persistance\Context\" />
     <Folder Include="Persistance\Configuration\" />
-    <Folder Include="Persistance\Migration\" />
+    <Folder Include="Persistance\MGTion\" />
     <Folder Include="Persistance\Repositories\" />
   </ItemGroup>
 
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.*" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.0" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.0" />
+  </ItemGroup>
+
   <PropertyGroup>
-    <TargetFramework>net7.0</TargetFramework>
+	  <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
