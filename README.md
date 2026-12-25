@@ -31,6 +31,10 @@ States: `Offered → Accepted` (final) or `Offered → next driver / Unassigned`
 Requires Docker (for PostgreSQL) or any PostgreSQL 16+ you provide yourself.
 
 ```bash
+# one-shot local setup: creates resq_rides + all tables, roles and RLS policies
+psql -U postgres -d postgres -f database/setup.sql
+# (or .\scripts\setup-db.ps1 to only create the empty database)
+
 docker compose up -d postgres     # postgres on localhost:5433
 cd src/RideOffers.Api
 dotnet run                        # http://localhost:5xxx, Swagger in Development
