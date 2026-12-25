@@ -212,18 +212,21 @@ public class RideOfferApiTests(ApiFixture fixture) : IClassFixture<ApiFixture>
         // A command that fails mid-transaction (duplicate booking ref violates the
         // unique constraint) must not leave an outbox event behind.
         var dup = await CreateRideAsync(op, "BK-OUTBOX", [Driver1], "k-outbox-2");
-        Assert.Equal(HttpStatusCode.InternalServerError, dup.Status);
+        Assert.Equal(HttpStatusCode.Conflict, dup.Status);
         Assert.Equal(before, await fixture.CountAsync("SELECT count(*) FROM outbox WHERE sent_at IS NULL"));
 
-        // Relay with a failing sink: publish is attempted but the row is not marked.
+        // Relay with a failing sink stops at the first pending event and marks
+        // nothing sent — our ride's event is still waiting.
         fixture.Sink.ThrowOnPublish = true;
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             fixture.Relay.RunOnceAsync(fixture.Time.GetUtcNow(), CancellationToken.None));
-        Assert.Equal(before, await fixture.CountAsync(
-            "SELECT count(*) FROM outbox WHERE sent_at IS NULL"));
-        Assert.Equal(1, fixture.Sink.Published.Count(e => e.RideId == rideId));
+        Assert.Equal(before, await fixture.CountAsync("SELECT count(*) FROM outbox WHERE sent_at IS NULL"));
+        Assert.Equal(1, await fixture.CountAsync(
+            "SELECT count(*) FROM outbox WHERE ride_id = @id AND sent_at IS NULL",
+            new { id = rideId }));
 
-        // Next run publishes again (duplicate delivery is expected) and marks sent.
+        // Next run publishes in order (our event may be delivered twice overall:
+        // once before the crash, once now) and then marks it sent.
         fixture.Sink.ThrowOnPublish = false;
         await fixture.Relay.RunOnceAsync(fixture.Time.GetUtcNow(), CancellationToken.None);
         Assert.Equal(0, await fixture.CountAsync(
@@ -231,6 +234,7 @@ public class RideOfferApiTests(ApiFixture fixture) : IClassFixture<ApiFixture>
             new { id = rideId }));
 
         var publishedForRide = fixture.Sink.Published.Count(e => e.RideId == rideId);
+        Assert.True(publishedForRide >= 1);
         await fixture.Relay.RunOnceAsync(fixture.Time.GetUtcNow(), CancellationToken.None);
         Assert.Equal(publishedForRide, fixture.Sink.Published.Count(e => e.RideId == rideId));
     }
@@ -333,7 +337,20 @@ public class RideOfferApiTests(ApiFixture fixture) : IClassFixture<ApiFixture>
     private static async Task<JsonElement> ReadJson(HttpResponseMessage response)
     {
         var text = await response.Content.ReadAsStringAsync();
-        return JsonDocument.Parse(text).RootElement.Clone();
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            throw new InvalidOperationException(
+                $"Empty response body, status {(int)response.StatusCode}");
+        }
+        try
+        {
+            return JsonDocument.Parse(text).RootElement.Clone();
+        }
+        catch (JsonException)
+        {
+            throw new InvalidOperationException(
+                $"Non-JSON response {(int)response.StatusCode}: {text[..Math.Min(300, text.Length)]}");
+        }
     }
 
     private async Task<JsonElement> GetRideAsync(HttpClient client, Guid rideId)

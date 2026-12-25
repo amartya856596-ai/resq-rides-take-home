@@ -27,7 +27,9 @@ public sealed class ApiFixture : IAsyncLifetime
     public bool Available { get; private set; }
     public string? SkipReason { get; private set; }
 
-    public FakeTimeProvider Time { get; } = new();
+    // Starts at real UTC now so JWT nbf/exp lines up with the real validation clock;
+    // tests advance it only by seconds, far inside the 8h token lifetime.
+    public FakeTimeProvider Time { get; } = new(DateTimeOffset.UtcNow);
     public FakeOutboxSink Sink { get; } = new();
 
     public WebApplicationFactory<Program>? Factory { get; private set; }
@@ -78,6 +80,7 @@ public sealed class ApiFixture : IAsyncLifetime
                         ["ConnectionStrings:Relay"] = RelayCs,
                         ["ConnectionStrings:Cleaner"] = Role(builder, "resq_cleaner", "resq_cleaner_dev"),
                         ["Workers:Enabled"] = "false",
+                        ["Workers:BatchSize"] = "1000",
                         ["Auth:Issuer"] = "resq-test",
                         ["Auth:Audience"] = "resq-test",
                         ["Auth:Key"] = "integration-test-signing-key-0123456789abcdef"
@@ -127,7 +130,7 @@ public sealed class ApiFixture : IAsyncLifetime
             new { kind, tenantId, driverId });
         response.EnsureSuccessStatusCode();
         var doc = await response.Content.ReadFromJsonAsync<JsonElement>();
-        var token = doc.GetProperty("access_token").GetString()!;
+        var token = doc.GetProperty("accessToken").GetString()!;
 
         var client = Factory!.CreateClient();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);

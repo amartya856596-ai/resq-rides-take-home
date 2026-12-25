@@ -74,7 +74,9 @@ public sealed class OutboxRelay : BackgroundService
         {
             var pending = (await connection.QueryAsync<OutboxRow>(new CommandDefinition(
                 """
-                SELECT id, event_id, tenant_id, ride_id, type, payload, occurred_at
+                SELECT id AS "Id", event_id AS "EventId", tenant_id AS "TenantId",
+                    ride_id AS "RideId", type AS "Type", payload AS "Payload",
+                    occurred_at AS "OccurredAt"
                 FROM outbox WHERE sent_at IS NULL ORDER BY id LIMIT @batch
                 """,
                 new { batch = _batchSize }, cancellationToken: ct))).ToList();
@@ -123,7 +125,14 @@ public sealed class OutboxRelay : BackgroundService
         }
     }
 
-    private sealed record OutboxRow(
-        long Id, Guid EventId, Guid TenantId, Guid RideId,
-        string Type, string Payload, DateTimeOffset OccurredAt);
+    public sealed class OutboxRow
+    {
+        public long Id { get; set; }
+        public Guid EventId { get; set; }
+        public Guid TenantId { get; set; }
+        public Guid RideId { get; set; }
+        public string Type { get; set; } = "";
+        public string Payload { get; set; } = "";
+        public DateTimeOffset OccurredAt { get; set; }
+    }
 }

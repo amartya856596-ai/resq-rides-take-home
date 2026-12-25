@@ -117,12 +117,12 @@ disabled (their run-once methods are called directly). Without
 - The outbox "publish" target is the application log (`IOutboxSink`); swap in
   a real broker by replacing that one implementation.
 - `bookingRef` uniqueness is per tenant (DB constraint); a duplicate returns
-  `500` today — see unfinished items.
+  `409`. That response is not stored under the idempotency key (the failing
+  transaction rolls back), so a retry simply fails the same way again.
 - Offer deadline is 30s, hard-coded in `RideMachine.OfferLifetime`.
 
 ## Not finished / would add later
 
-- Map duplicate `bookingRef` to `409` instead of `500`.
 - Pagination on history; ride listing endpoint.
 - Driver-side read model (a driver seeing "their" offers).
 - Relay consumer acknowledgements / retries with backoff beyond next poll.

@@ -40,7 +40,7 @@ public sealed class ExpiryWorker : BackgroundService
         await using var connection = await _db.Scanner.OpenConnectionAsync(ct);
         var due = await connection.QueryAsync<DueOffer>(new CommandDefinition(
             """
-            SELECT id, tenant_id FROM rides
+            SELECT id AS "Id", tenant_id AS "TenantId" FROM rides
             WHERE status = 'Offered' AND offer_deadline <= @now
             ORDER BY offer_deadline
             LIMIT @batch
@@ -81,5 +81,9 @@ public sealed class ExpiryWorker : BackgroundService
         }
     }
 
-    private sealed record DueOffer(Guid Id, Guid TenantId);
+    public sealed class DueOffer
+    {
+        public Guid Id { get; set; }
+        public Guid TenantId { get; set; }
+    }
 }

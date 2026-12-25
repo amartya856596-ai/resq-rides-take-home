@@ -257,8 +257,10 @@ public sealed class RideService
         TenantTransaction tx, Guid tenantId, Guid rideId, CancellationToken ct, bool forUpdate)
     {
         var sql = """
-            SELECT id, tenant_id, booking_ref, status, current_index, current_driver_id,
-                offer_deadline, version, created_at
+            SELECT id AS "Id", tenant_id AS "TenantId", booking_ref AS "BookingRef",
+                status AS "Status", current_index AS "CurrentIndex",
+                current_driver_id AS "CurrentDriverId", offer_deadline AS "OfferDeadline",
+                version AS "Version", created_at AS "CreatedAt"
             FROM rides WHERE id = @id AND tenant_id = @tenant
             """ + (forUpdate ? " FOR UPDATE" : "");
 
@@ -274,7 +276,7 @@ public sealed class RideService
     {
         var rows = await tx.Connection.QueryAsync<DriverRow>(new CommandDefinition(
             """
-            SELECT position, driver_id FROM ride_drivers
+            SELECT position AS "Position", driver_id AS "DriverId" FROM ride_drivers
             WHERE tenant_id = @tenant AND ride_id = @ride ORDER BY position
             """,
             new { tenant = tenantId, ride = rideId }, tx.Transaction, cancellationToken: ct));
@@ -371,7 +373,9 @@ public sealed class RideService
     {
         var history = await tx.Connection.QueryAsync<HistoryRow>(new CommandDefinition(
             """
-            SELECT action, status, previous_driver_id, new_driver_id, occurred_at
+            SELECT action AS "Action", status AS "Status",
+                previous_driver_id AS "PreviousDriverId",
+                new_driver_id AS "NewDriverId", occurred_at AS "OccurredAt"
             FROM ride_history WHERE tenant_id = @tenant AND ride_id = @ride ORDER BY id
             """,
             new { tenant = tenantId, ride = rideId }, tx.Transaction, cancellationToken: ct));
@@ -427,7 +431,9 @@ public sealed class RideService
 
         var existing = await tx.Connection.QuerySingleAsync<IdempotencyRow>(new CommandDefinition(
             """
-            SELECT request_hash, status_code, response_body, response_content_type
+            SELECT request_hash AS "RequestHash", status_code AS "StatusCode",
+                response_body AS "ResponseBody",
+                response_content_type AS "ResponseContentType"
             FROM idempotency_keys WHERE tenant_id = @tenant AND key = @key
             """,
             new { tenant = tx.TenantId, key }, tx.Transaction, cancellationToken: ct));
@@ -471,16 +477,39 @@ public sealed class RideService
 
     // ------------------------- rows -------------------------
 
-    private sealed record RideRow(
-        Guid Id, Guid TenantId, string BookingRef, string Status, int CurrentIndex,
-        Guid? CurrentDriverId, DateTimeOffset? OfferDeadline, int Version, DateTimeOffset CreatedAt);
+    public sealed class RideRow
+    {
+        public Guid Id { get; set; }
+        public Guid TenantId { get; set; }
+        public string BookingRef { get; set; } = "";
+        public string Status { get; set; } = "";
+        public int CurrentIndex { get; set; }
+        public Guid? CurrentDriverId { get; set; }
+        public DateTimeOffset? OfferDeadline { get; set; }
+        public int Version { get; set; }
+        public DateTimeOffset CreatedAt { get; set; }
+    }
 
-    private sealed record DriverRow(int Position, Guid DriverId);
+    public sealed class DriverRow
+    {
+        public int Position { get; set; }
+        public Guid DriverId { get; set; }
+    }
 
-    private sealed record HistoryRow(
-        string Action, string Status, Guid? PreviousDriverId, Guid? NewDriverId,
-        DateTimeOffset OccurredAt);
+    public sealed class HistoryRow
+    {
+        public string Action { get; set; } = "";
+        public string Status { get; set; } = "";
+        public Guid? PreviousDriverId { get; set; }
+        public Guid? NewDriverId { get; set; }
+        public DateTimeOffset OccurredAt { get; set; }
+    }
 
-    private sealed record IdempotencyRow(
-        string RequestHash, int? StatusCode, string? ResponseBody, string? ResponseContentType);
+    public sealed class IdempotencyRow
+    {
+        public string RequestHash { get; set; } = "";
+        public int? StatusCode { get; set; }
+        public string? ResponseBody { get; set; }
+        public string? ResponseContentType { get; set; }
+    }
 }

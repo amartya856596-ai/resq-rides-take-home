@@ -26,6 +26,9 @@ var auth = builder.Configuration.GetSection("Auth");
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
+        // Keep claim names as minted ("role", "tenant_id", "driver_id") instead of
+        // letting the handler rewrite "role" to the XML schema claim type.
+        options.MapInboundClaims = false;
         options.TokenValidationParameters = new TokenValidationParameters
         {
             ValidateIssuerSigningKey = true,
@@ -74,6 +77,29 @@ var adminConnection = app.Configuration.GetConnectionString("Admin")
     ?? throw new InvalidOperationException("ConnectionStrings:Admin is required for migrations.");
 await MigrationRunner.ApplyAsync(adminConnection, app.Lifetime.ApplicationStopping);
 
+// Last-resort handler: never leak stack traces or SQL to clients.
+app.Use(async (ctx, next) =>
+{
+    try
+    {
+        await next();
+    }
+    catch (Exception ex) when (ex is not OperationCanceledException)
+    {
+        var logger = ctx.RequestServices.GetRequiredService<ILoggerFactory>()
+            .CreateLogger("Unhandled");
+        logger.LogError(ex, "Unhandled exception for {Method} {Path}",
+            ctx.Request.Method, ctx.Request.Path);
+        if (!ctx.Response.HasStarted)
+        {
+            ctx.Response.StatusCode = 500;
+            ctx.Response.ContentType = "application/problem+json";
+            await ctx.Response.WriteAsync(
+                """{"type":"about:blank","title":"Internal Server Error","status":500}""");
+        }
+    }
+});
+
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
@@ -118,7 +144,17 @@ app.MapPost("/v1/rides", async (HttpContext ctx, RideService rides) =>
     }
 
     var hash = EndpointHelpers.RequestHash(ctx, tenantId, role, null, raw);
-    var result = await rides.CreateRideAsync(tenantId, body.BookingRef.Trim(), body.DriverIds, key, hash, ctx.RequestAborted);
+    RideService.CommandResult result;
+    try
+    {
+        result = await rides.CreateRideAsync(tenantId, body.BookingRef.Trim(),
+            body.DriverIds, key, hash, ctx.RequestAborted);
+    }
+    catch (Npgsql.PostgresException ex) when (ex.SqlState == "23505")
+    {
+        return await EndpointHelpers.WriteProblem(ctx, 409, "Conflict",
+            "A ride with this bookingRef already exists for your tenant.");
+    }
     return await EndpointHelpers.WriteResult(ctx, result);
 }).RequireAuthorization();
 
@@ -258,11 +294,11 @@ internal static class EndpointHelpers
     internal static async Task<IResult> RespondToOffer(
         HttpContext ctx, RideService rides, Guid rideId, bool accept)
     {
-        if (!TryGetCaller(ctx, out var tenantId, out var role, out var driverId) || driverId is null)
+        if (!TryGetCaller(ctx, out var tenantId, out var role, out var driverId))
         {
             return Results.Unauthorized();
         }
-        if (role != ClaimNames.Driver)
+        if (role != ClaimNames.Driver || driverId is null)
         {
             return await WriteProblem(ctx, 403, "Forbidden",
                 "Only drivers can accept or decline ride offers.");
