@@ -1,17 +1,20 @@
+
 services:
   postgres:
     image: postgres:16
     container_name: resq112-postgres
+    restart: unless-stopped
     environment:
-      POSTGRES_DB: resq112_db
+      POSTGRES_DB: resq_rides
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
     ports:
-      - "5432:5432"
+      # 5433 on the host so a local PostgreSQL can keep using 5432.
+      - "5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d resq_rides"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -21,14 +24,21 @@ services:
       context: .
       dockerfile: Dockerfile
     container_name: resq112-api
+    restart: unless-stopped
     ports:
       - "8080:8080"
     environment:
+      ASPNETCORE_ENVIRONMENT: Development
       ASPNETCORE_URLS: http://+:8080
-      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=resq112_db;Username=postgres;Password=postgres
+      ConnectionStrings__Admin: "Host=postgres;Port=5432;Database=resq_rides;Username=postgres;Password=postgres"
+      ConnectionStrings__App: "Host=postgres;Port=5432;Database=resq_rides;Username=resq_app;Password=resq_app_dev"
+      ConnectionStrings__Scanner: "Host=postgres;Port=5432;Database=resq_rides;Username=resq_scanner;Password=resq_scanner_dev"
+      ConnectionStrings__Relay: "Host=postgres;Port=5432;Database=resq_rides;Username=resq_relay;Password=resq_relay_dev"
+      ConnectionStrings__Cleaner: "Host=postgres;Port=5432;Database=resq_rides;Username=resq_cleaner;Password=resq_cleaner_dev"
     depends_on:
       postgres:
         condition: service_healthy
 
 volumes:
   postgres_data:
+    name: resq112-postgres-data

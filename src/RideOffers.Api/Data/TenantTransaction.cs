@@ -11,11 +11,17 @@ public sealed class TenantTransaction : IAsyncDisposable
 {
     private readonly NpgsqlConnection _connection;
 
-    private TenantTransaction(NpgsqlConnection connection, NpgsqlTransaction transaction)
+    private TenantTransaction(
+        NpgsqlConnection connection, NpgsqlTransaction transaction, Guid tenantId)
     {
         _connection = connection;
         Transaction = transaction;
+        TenantId = tenantId;
     }
+
+    public Guid TenantId { get; }
+
+    public NpgsqlConnection Connection => _connection;
 
     public NpgsqlTransaction Transaction { get; }
 
@@ -35,7 +41,7 @@ public sealed class TenantTransaction : IAsyncDisposable
                 new { tenantId = tenantId.ToString() },
                 transaction,
                 cancellationToken: cancellationToken));
-            return new TenantTransaction(connection, transaction);
+            return new TenantTransaction(connection, transaction, tenantId);
         }
         catch
         {
